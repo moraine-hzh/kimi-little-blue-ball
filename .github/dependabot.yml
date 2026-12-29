@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      electron-patch:
+        patterns:
+          - "electron"
+    # Note: Electron security updates come via npm bumps here. If Koffi ever bumps, also sync
+    # native-runtime/node_modules (unit tests assert package.json koffi version matches vendored Koffi).
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

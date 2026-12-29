@@ -1,5 +1,7 @@
 'use strict';
 
+const APP_VERSION = require('../../package.json').version;
+
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -372,7 +374,7 @@ class KimiQuotaService {
       ...parseSafeCustomHeaders(this.env),
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
-      'User-Agent': 'KimiBallPet/2.2.3 (unofficial desktop-pet quota reader)',
+      'User-Agent': `KimiBallPet/${APP_VERSION} (unofficial desktop-pet quota reader)`,
     };
     // Read-only: reuse CLI's existing device_id (never create or write files in .kimi-code)
     // so gateway rate-limit buckets stay consistent with the user's Kimi Code sessions.

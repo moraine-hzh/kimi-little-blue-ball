@@ -1,0 +1,42 @@
+name: Release Windows Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run unit tests before packaging
+        run: npm run test:unit
+      - name: Build Windows x64 packages, SHA256SUMS and release notes
+        run: node scripts/build-windows.mjs
+      - name: Create/update GitHub Release and upload assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --title "Kimi Little Blue Ball v$($tag.TrimStart('v')) (Unofficial Windows 11 Desktop Pet)" --notes-file dist/RELEASE_BODY.md --latest
+          } else {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --notes-file dist/RELEASE_BODY.md --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release create/edit failed" }
+          $files = @(Get-ChildItem dist -Filter *.zip | ForEach-Object { $_.FullName }) + (Resolve-Path dist/SHA256SUMS.txt).Path
+          gh release upload $tag --repo $env:GITHUB_REPOSITORY $files --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }

@@ -10,6 +10,7 @@ const {
   globalShortcut, Notification, dialog, protocol, nativeTheme, net,
 } = require('electron');
 const { SettingsStore, decideStartupBubble, resolveDefaultLanguage } = require('./settings');
+const { rotateLogIfNeeded, decideRendererReload } = require('./resilience');
 const { LineLibrary, LINE_PACKS_EN } = require('./lines');
 const { FocusTimer } = require('./focus-timer');
 const { registerPrivilegedScheme, installProtocolHandler } = require('./protocol');
@@ -44,6 +45,8 @@ let lastShapeJson = '';
 let shapeApplied = false;
 let isQuitting = false;
 let rendererReady = false;
+let rendererReloadTimer = null;
+let rendererReloadHistory = [];
 let menuOpen = false;
 let menuOpenedAt = 0;
 let chaseLastCursor = null;
@@ -141,7 +144,9 @@ function sendCommand(type, payload = {}) {
 function logEvent(message) {
   try {
     fs.mkdirSync(userDataRoot(), { recursive: true });
-    fs.appendFileSync(path.join(userDataRoot(), 'pet.log'), `[${new Date().toISOString()}] ${message}\n`, 'utf8');
+    const logPath = path.join(userDataRoot(), 'pet.log');
+    rotateLogIfNeeded(fs, logPath, 2 * 1024 * 1024);
+    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${message}\n`, 'utf8');
   } catch {}
 }
 
@@ -1184,7 +1189,7 @@ function buildAboutOptions() {
     return {
       type: 'info',
       title: 'About Kimi Little Blue Ball',
-      message: 'Kimi Little Blue Ball v2.2.3 (Unofficial)',
+      message: `Kimi Little Blue Ball v${app.getVersion()} (Unofficial)`,
       detail: 'Click upper half to pat, lower half to poke; double-click to jump; hold and drag to move; mouse wheel to resize (64–440); right-click for the menu.\n\nHighlights: smooth native SetWindowPos dragging; gaze following; Blue Ball Desk (Kimi Code status sync & quota chip); staged impatience / anger / cool-down reactions; Moonlit and Dark Side themes that can also switch Windows light/dark mode.\n\nShortcuts: Ctrl+Shift+K exits click-through; Ctrl+Shift+H shows/hides the pet. Space to jump, Esc to hide the bubble.\n\nThis is an unofficial personal desktop pet, not endorsed by, sponsored by, or affiliated with Moonshot AI. The blue ball animation asset comes from MoonshotAI\'s open-source kimi-code repository (MIT License).',
       buttons: ['Got it'],
       noLink: true,
@@ -1193,7 +1198,7 @@ function buildAboutOptions() {
   return {
     type: 'info',
     title: '关于 Kimi小蓝球',
-    message: 'Kimi小蓝球 v2.2.3',
+    message: `Kimi小蓝球 v${app.getVersion()}`,
     detail: '左键点上半部分摸头、下半部分戳身体；双击跳跃；按住拖拽；滚轮调大小（64～440）；右键菜单。\n\n亮点：原生 SetWindowPos 平滑拖拽；视线跟随；蓝球工位（Kimi Code 状态联动与额度胶囊）；耐心分阶段的不耐烦/生气/回怼/消气；月之亮面与月之暗面可切换 Windows 系统深浅色。\n\n快捷键：Ctrl+Shift+K 关闭鼠标穿透；Ctrl+Shift+H 显示/隐藏。空格跳跃，Esc 收起气泡。\n\n本桌宠为个人非官方作品，与月之暗面无官方背书或赞助关系。动态形象来自 MoonshotAI 开源仓库 kimi-code（MIT）。',
     buttons: ['知道啦'],
     noLink: true,
@@ -1424,7 +1429,20 @@ function createMainWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith('kimi-pet://pet/')) event.preventDefault();
   });
-  mainWindow.webContents.on('render-process-gone', (_e, details) => logEvent(`Renderer gone: ${JSON.stringify(details)}`));
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    logEvent(`Renderer gone: ${JSON.stringify(details)}`);
+    const decision = decideRendererReload(details && details.reason, rendererReloadHistory, Date.now());
+    rendererReloadHistory = decision.history;
+    if (!decision.allow || isQuitting) return;
+    clearTimeout(rendererReloadTimer);
+    rendererReloadTimer = setTimeout(() => {
+      rendererReloadTimer = null;
+      if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
+        logEvent('Reloading renderer after crash');
+        mainWindow.webContents.reload();
+      }
+    }, 2000);
+  });
 
   mainWindow.on('moved', () => {
     // Never query or re-schedule save timers during high-frequency position-only motion.
@@ -1539,6 +1557,132 @@ function flattenMenuLabels(items, out = []) {
   return out;
 }
 
+function packTestMenuItem(item) {
+  return {
+    label: item.label || null,
+    type: item.type || 'normal',
+    checked: item.type === 'radio' || item.type === 'checkbox' ? Boolean(item.checked) : null,
+    enabled: item.enabled !== false,
+    submenu: Array.isArray(item.submenu) ? item.submenu.map(packTestMenuItem) : null,
+  };
+}
+
+function createTestHost() {
+  return {
+    menuTemplate: () => menuTemplate().map(packTestMenuItem),
+    netFetchProbe: async (url, headers) => {
+      try {
+        const r = await net.fetch(String(url), {
+          method: 'GET',
+          headers: headers || {},
+          redirect: 'error',
+          signal: AbortSignal.timeout(3000),
+        });
+        const body = await r.text();
+        return { ok: true, status: r.status, body };
+      } catch (err) {
+        return { ok: false, name: err && err.name, message: String(err && err.message || err) };
+      }
+    },
+    quotaBubblePreview: (payload) => buildQuotaBubbleText(payload.snap, { cooldownSkipped: Boolean(payload.cooldownSkipped) }),
+    setLanguage: (lang) => updateSettings({ language: lang }),
+    defaultLanguage: () => (store ? store.defaultLanguage : 'zh'),
+    switchLanguage: (lang) => switchLanguage(lang),
+    aboutPreview: () => buildAboutOptions(),
+    pickLine: (kind) => lines.pick(kind),
+    clickMenuItem: async (label, checked) => {
+      const menu = buildMenu();
+      const findItem = (items) => {
+        for (const item of items) {
+          if (item.label === label) return item;
+          const children = item.submenu?.items;
+          if (children) { const found = findItem(children); if (found) return found; }
+        }
+        return null;
+      };
+      const item = findItem(menu.items);
+      if (!item) throw new Error(`Menu item not found: ${label}`);
+      if (item.type === 'checkbox' && typeof checked === 'boolean') item.checked = !checked;
+      if (typeof item.click === 'function') {
+        const maybePromise = item.click(item, mainWindow, {});
+        if (maybePromise && typeof maybePromise.then === 'function') await maybePromise;
+      }
+      return true;
+    },
+    switchTheme: (mode) => switchTheme(mode),
+    showPet: () => { showPet(); return true; },
+    hidePet: () => { hidePet(); return true; },
+    focusShort: (seconds) => { focusTimer.start(seconds / 60, 'focus'); return focusTimer.getState(); },
+    setCursor: (x, y) => {
+      if (x === null || x === undefined) { cursorOverride = null; return true; }
+      setTestCursorPosition(Number(x), Number(y));
+      return true;
+    },
+    playCursorPath: (points, stepMsIn) => {
+      if (cursorTrackTimer) clearInterval(cursorTrackTimer);
+      const list = Array.isArray(points) ? points.slice(0, 400) : [];
+      const stepMs = Math.max(8, Math.min(80, Number(stepMsIn) || 12));
+      if (!list.length) return Promise.resolve(false);
+      setTestCursorPosition(list[0].x, list[0].y);
+      let index = 1;
+      return new Promise((resolve) => {
+        cursorTrackTimer = setInterval(() => {
+          if (index >= list.length) {
+            clearInterval(cursorTrackTimer);
+            cursorTrackTimer = null;
+            resolve(true);
+            return;
+          }
+          setTestCursorPosition(list[index].x, list[index].y);
+          index += 1;
+        }, stepMs);
+      });
+    },
+    resetInteractionFlags: () => { menuOpen = false; lastInteractionAt = Date.now() - 2000; return true; },
+    setMenuOpen: (open) => {
+      menuOpen = Boolean(open);
+      if (menuOpen) menuOpenedAt = Date.now();
+      else lastInteractionAt = Date.now();
+      return true;
+    },
+    forceBubble: (text, duration) => { sendCommand('force-bubble', { text, duration }); return true; },
+    simulateStaleMenuFlag: (ageMs) => { menuOpen = true; menuOpenedAt = Date.now() - ageMs; return true; },
+    setPosition: (x, y) => {
+      const dims = logicalBounds ? { ...logicalBounds } : { ...mainWindow.getBounds() };
+      setLogicalBounds({ ...dims, x: Math.round(x), y: Math.round(y) }, true);
+      return true;
+    },
+    setWorkMode: (enabled, silent) => setWorkMode(Boolean(enabled), { silent: Boolean(silent) }),
+    simulateHook: (event, data) => handleKimiHook({ event, data: sanitizeHookData(data) }),
+    pruneWorkSessions: (advanceMs) => pruneStaleWorkSessions(Date.now() + advanceMs),
+    resetWorkBubbleCooldown: () => { lastWorkBubbleAt = 0; return true; },
+    resetQuotaCooldown: () => {
+      lastManualQuotaFetchAt = 0;
+      lastQuotaFetchAt = 0;
+      if (quotaService) quotaService.retryAfterAt = 0;
+      return true;
+    },
+    refreshQuota: () => refreshQuota({ manual: true }),
+    setQuotaState: (payload) => {
+      if (!quotaService) return false;
+      const ws = Array.isArray(payload.windows) ? payload.windows.map((w) => ({ id: String(w.id || ''), label: String(w.label || ''), remainingPct: Number(w.remainingPct), resetAt: w.resetAt || null })) : [];
+      quotaService.state = {
+        status: String(payload.status || 'ok'),
+        windows: ws,
+        updatedAt: Number(payload.updatedAt) || Date.now(),
+        stale: Boolean(payload.stale),
+        error: payload.error || null,
+      };
+      quotaService.retryAfterAt = 0;
+      lastQuotaFetchAt = Date.now();
+      sendQuotaToRenderer(quotaService.getSnapshot());
+      if (payload.runAlert) checkLowQuotaAlert(quotaService.getSnapshot());
+      return true;
+    },
+    bridgeSecret: () => ({ port: hookPort, token: hookToken, bridgeFile: bridgeFilePath(), scriptPath: hookScriptPath() }),
+  };
+}
+
 function setupIpc() {
   ipcMain.on('menu:show', showContextMenu);
   ipcMain.on('pet:renderer-ready', () => {
@@ -1589,193 +1733,61 @@ function setupIpc() {
 
   ipcMain.on('pet:renderer-error', (_event, message) => logEvent(`Renderer error: ${message}`));
 
-  ipcMain.handle('test:state', () => {
-    if (!TEST_MODE) throw new Error('Test mode disabled');
-    return {
-      settings: store.get(),
-      linePools: lines ? lines.pools() : null,
-      bounds: logicalBounds ? { ...logicalBounds } : null,
-      nativeBounds: mainWindow?.getBounds() || null,
-      visible: mainWindow?.isVisible() || false,
-      focus: focusTimer.getState(),
-      labels: flattenMenuLabels(menuTemplate()),
-      shortcuts: { ...shortcutStatus },
-      rendererReady,
-      dragActive: Boolean(dragTracker),
-      inertiaActive: Boolean(inertiaTimer),
-      chaseTimerActive: Boolean(chaseTimer),
-      chaseTickCount,
-      chaseLastSkip,
-      liveCursor: readCursorDip(),
-      positionSubmitCount,
-      positionSaveCount: store.saveCount,
-      themeMode: currentThemeMode,
-      themeSwitchBusy,
-      shapeApplied,
-      shapeCount: lastShapeJson ? JSON.parse(lastShapeJson).length : 0,
-      bridgeKoffiLoaded: bridge?.koffiLoaded || false,
-      bridgeKoffiVersion: bridge?.koffiLoaded ? bridge.koffi.version : null,
-      moveBackend: useNativePositionBackend() ? 'win32-set-window-pos' : 'electron-position',
-      menuOpen,
-      topLabels: menuTemplate().filter((it) => it.label).map((it) => it.label),
-      kimiWorkState,
-      kimiLastHookAt,
-      kimiHookCount,
-      kimiLastEvent,
-      workingSessionCount: workingSessions.size,
-      workIdleWatchActive: Boolean(workIdleWatchTimer),
-      workModeOpSeq,
-      quota: quotaService ? quotaService.getSnapshot() : null,
-      hooksCountInConfig: (() => {
-        try {
-          const cfg = path.join(currentKimiCodeHome(), 'config.toml');
-          if (!fs.existsSync(cfg)) return 0;
-          const text = fs.readFileSync(cfg, 'utf8');
-          return (text.match(/--kimi-ball-pet-hook/g) || []).length;
-        } catch { return -1; }
-      })(),
-      kimiCodeHome: currentKimiCodeHome(),
-      hookPort,
-    };
-  });
+  if (TEST_MODE) {
+    ipcMain.handle('test:state', () => {
 
-  ipcMain.handle('test:action', async (_event, action, payload = {}) => {
-    if (!TEST_MODE) throw new Error('Test mode disabled');
-    switch (action) {
-      case 'menu-template': {
-        const packItem = (item) => ({
-          label: item.label || null,
-          type: item.type || 'normal',
-          checked: item.type === 'radio' || item.type === 'checkbox' ? Boolean(item.checked) : null,
-          enabled: item.enabled !== false,
-          submenu: Array.isArray(item.submenu) ? item.submenu.map(packItem) : null,
-        });
-        return menuTemplate().map(packItem);
-      }
-      case 'net-fetch-probe': {
-        try {
-          const r = await net.fetch(String(payload.url), {
-            method: 'GET',
-            headers: payload.headers || {},
-            redirect: 'error',
-            signal: AbortSignal.timeout(3000),
-          });
-          const body = await r.text();
-          return { ok: true, status: r.status, body };
-        } catch (err) {
-          return { ok: false, name: err && err.name, message: String(err && err.message || err) };
-        }
-      }
-      case 'quota-bubble-preview': return buildQuotaBubbleText(payload.snap, { cooldownSkipped: Boolean(payload.cooldownSkipped) });
-      case 'set-language': return updateSettings({ language: payload.language === 'en' ? 'en' : 'zh' });
-      case 'default-language': return store ? store.defaultLanguage : 'zh';
-      case 'toggle-language': return switchLanguage(payload.language);
-      case 'about-preview': return buildAboutOptions();
-      case 'pick-line': return lines.pick(String(payload.kind || 'click'));
-      case 'click-menu-item': {
-        const menu = buildMenu();
-        const findItem = (items) => {
-          for (const item of items) {
-            if (item.label === payload.label) return item;
-            const children = item.submenu?.items;
-            if (children) { const found = findItem(children); if (found) return found; }
-          }
-          return null;
+        if (!TEST_MODE) throw new Error('Test mode disabled');
+        return {
+          settings: store.get(),
+          linePools: lines ? lines.pools() : null,
+          bounds: logicalBounds ? { ...logicalBounds } : null,
+          nativeBounds: mainWindow?.getBounds() || null,
+          visible: mainWindow?.isVisible() || false,
+          focus: focusTimer.getState(),
+          labels: flattenMenuLabels(menuTemplate()),
+          shortcuts: { ...shortcutStatus },
+          rendererReady,
+          dragActive: Boolean(dragTracker),
+          inertiaActive: Boolean(inertiaTimer),
+          chaseTimerActive: Boolean(chaseTimer),
+          chaseTickCount,
+          chaseLastSkip,
+          liveCursor: readCursorDip(),
+          positionSubmitCount,
+          positionSaveCount: store.saveCount,
+          themeMode: currentThemeMode,
+          themeSwitchBusy,
+          shapeApplied,
+          shapeCount: lastShapeJson ? JSON.parse(lastShapeJson).length : 0,
+          bridgeKoffiLoaded: bridge?.koffiLoaded || false,
+          bridgeKoffiVersion: bridge?.koffiLoaded ? bridge.koffi.version : null,
+          moveBackend: useNativePositionBackend() ? 'win32-set-window-pos' : 'electron-position',
+          menuOpen,
+          topLabels: menuTemplate().filter((it) => it.label).map((it) => it.label),
+          kimiWorkState,
+          kimiLastHookAt,
+          kimiHookCount,
+          kimiLastEvent,
+          workingSessionCount: workingSessions.size,
+          workIdleWatchActive: Boolean(workIdleWatchTimer),
+          workModeOpSeq,
+          quota: quotaService ? quotaService.getSnapshot() : null,
+          hooksCountInConfig: (() => {
+            try {
+              const cfg = path.join(currentKimiCodeHome(), 'config.toml');
+              if (!fs.existsSync(cfg)) return 0;
+              const text = fs.readFileSync(cfg, 'utf8');
+              return (text.match(/--kimi-ball-pet-hook/g) || []).length;
+            } catch { return -1; }
+          })(),
+          kimiCodeHome: currentKimiCodeHome(),
+          hookPort,
         };
-        const item = findItem(menu.items);
-        if (!item) throw new Error(`Menu item not found: ${payload.label}`);
-        if (item.type === 'checkbox' && typeof payload.checked === 'boolean') item.checked = !payload.checked; // Electron programmatic click() flips checkbox again
-        if (typeof item.click === 'function') {
-          const maybePromise = item.click(item, mainWindow, {});
-          if (maybePromise && typeof maybePromise.then === 'function') await maybePromise;
-        }
-        return true;
-      }
-      case 'click-theme-direct': return switchTheme(payload.mode);
-      case 'show': showPet(); return true;
-      case 'hide': hidePet(); return true;
-      case 'focus-short': focusTimer.start((Number(payload.seconds) || 2) / 60, 'focus'); return focusTimer.getState();
-      case 'set-cursor': {
-        if (payload.x === null || payload.x === undefined) { cursorOverride = null; return true; }
-        setTestCursorPosition(Number(payload.x), Number(payload.y));
-        return true;
-      }
-      case 'play-cursor-path': {
-        if (cursorTrackTimer) clearInterval(cursorTrackTimer);
-        const points = Array.isArray(payload.points) ? payload.points.slice(0, 400) : [];
-        const stepMs = Math.max(8, Math.min(80, Number(payload.stepMs) || 12));
-        if (!points.length) return false;
-        setTestCursorPosition(points[0].x, points[0].y);
-        let index = 1;
-        await new Promise((resolve) => {
-          cursorTrackTimer = setInterval(() => {
-            if (index >= points.length) {
-              clearInterval(cursorTrackTimer);
-              cursorTrackTimer = null;
-              resolve(true);
-              return;
-            }
-            setTestCursorPosition(points[index].x, points[index].y);
-            index += 1;
-          }, stepMs);
-        });
-        return true;
-      }
-      case 'reset-interaction-flags': {
-        menuOpen = false;
-        lastInteractionAt = Date.now() - 2000;
-        return true;
-      }
-      case 'set-menu-open': {
-        menuOpen = Boolean(payload.open);
-        if (menuOpen) menuOpenedAt = Date.now();
-        else lastInteractionAt = Date.now();
-        return true;
-      }
-      case 'force-bubble-text': {
-        sendCommand('force-bubble', { text: String(payload.text || ''), duration: Number(payload.duration) || 4000 });
-        return true;
-      }
-      case 'simulate-stale-menu-flag': {
-        menuOpen = true;
-        menuOpenedAt = Date.now() - (Number(payload.ageMs) || 10000);
-        return true;
-      }
-      case 'set-position': {
-        const dims = logicalBounds ? { ...logicalBounds } : { ...mainWindow.getBounds() };
-        setLogicalBounds({ ...dims, x: Math.round(payload.x), y: Math.round(payload.y) }, true);
-        return true;
-      }
-      case 'work-mode': return setWorkMode(Boolean(payload.enabled), { silent: Boolean(payload.silent) });
-      case 'simulate-kimi-hook': return handleKimiHook({ event: String(payload.event || ''), data: sanitizeHookData(payload.data) });
-      case 'prune-work-sessions': return pruneStaleWorkSessions(Date.now() + (Number(payload.advanceMs) || 0));
-      case 'reset-work-bubble-cooldown': lastWorkBubbleAt = 0; return true;
-      case 'reset-quota-cooldown':
-        lastManualQuotaFetchAt = 0;
-        lastQuotaFetchAt = 0;
-        if (quotaService) quotaService.retryAfterAt = 0;
-        return true;
-      case 'refresh-quota': return refreshQuota({ manual: true });
-      case 'set-quota-state': {
-        if (!quotaService) return false;
-        const ws = Array.isArray(payload.windows) ? payload.windows.map((w) => ({ id: String(w.id || ''), label: String(w.label || ''), remainingPct: Number(w.remainingPct), resetAt: w.resetAt || null })) : [];
-        quotaService.state = {
-          status: String(payload.status || 'ok'),
-          windows: ws,
-          updatedAt: Number(payload.updatedAt) || Date.now(),
-          stale: Boolean(payload.stale),
-          error: payload.error || null,
-        };
-        quotaService.retryAfterAt = 0;
-        lastQuotaFetchAt = Date.now(); // don't immediately overwrite with real network call
-        sendQuotaToRenderer(quotaService.getSnapshot());
-        if (payload.runAlert) checkLowQuotaAlert(quotaService.getSnapshot());
-        return true;
-      }
-      case 'bridge-secret-for-test': return { port: hookPort, token: hookToken, bridgeFile: bridgeFilePath(), scriptPath: hookScriptPath() };
-      default: throw new Error(`Unknown test action: ${action}`);
-    }
-  });
+    });
+
+    const { runTestAction } = require('./test-actions');
+    ipcMain.handle('test:action', (_event, action, payload = {}) => runTestAction(createTestHost(), action, payload));
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -1882,6 +1894,7 @@ app.on('before-quit', () => {
   if (cursorTrackTimer) clearInterval(cursorTrackTimer);
   clearInterval(themePollTimer);
   clearTimeout(themeNotifyTimer);
+  clearTimeout(rendererReloadTimer);
   clearTimeout(savePositionTimer);
   globalShortcut.unregisterAll();
   focusTimer?.dispose();

@@ -767,6 +767,70 @@ async function run() {
   fs.rmSync(tmpInstall, { recursive: true, force: true });
   fs.rmSync(tmpQuota, { recursive: true, force: true });
 
+  // v2.2.4: resilience, isolated test-actions module, single-source version, lockfile & build isolation guards.
+  {
+    const { rotateLogIfNeeded, decideRendererReload } = require('../src/main/resilience');
+    // Renderer reload policy: only crash-like reasons, max 2 per 60s, sliding window expiry.
+    let h = [];
+    let d1 = decideRendererReload('crashed', h, 1000); assert.equal(d1.allow, true); h = d1.history;
+    let d2 = decideRendererReload('oom', h, 2000); assert.equal(d2.allow, true); h = d2.history;
+    let d3 = decideRendererReload('crashed', h, 3000); assert.equal(d3.allow, false, '3rd crash within 60s is suppressed');
+    assert.equal(decideRendererReload('clean-exit', [], 1000).allow, false, 'clean exit never reloads');
+    assert.equal(decideRendererReload('killed', [], 1000).allow, false, 'killed never reloads');
+    assert.equal(decideRendererReload('crashed', h, 70000).allow, true, 'old history expires outside 60s window');
+
+    // Log rotation on real temp files
+    const rotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kimi-logrot-'));
+    const logFile = path.join(rotDir, 'pet.log');
+    fs.writeFileSync(logFile, 'small');
+    assert.equal(rotateLogIfNeeded(fs, logFile, 1024), false, 'small log not rotated');
+    fs.writeFileSync(logFile, 'x'.repeat(2048));
+    assert.equal(rotateLogIfNeeded(fs, logFile, 1024), true, 'oversized log rotated');
+    assert.equal(fs.statSync(logFile + '.old').size, 2048);
+    assert.equal(fs.existsSync(logFile), false, 'old log moved away, ready for fresh append');
+
+    // test-actions.js delegates strictly through host and rejects unknown actions
+    const { runTestAction } = require('../src/main/test-actions');
+    let calledWith = null;
+    const mockHost = {
+      pickLine: (k) => { calledWith = k; return 'mock-line'; },
+      defaultLanguage: () => 'zh',
+    };
+    assert.equal(await runTestAction(mockHost, 'pick-line', { kind: 'jump' }), 'mock-line');
+    assert.equal(calledWith, 'jump');
+    assert.equal(await runTestAction(mockHost, 'default-language', {}), 'zh');
+    await assert.rejects(() => runTestAction(mockHost, 'not-a-real-action', {}), /Unknown test action/);
+
+    // Single-source version + Koffi manifest sync + lockfile + build exclusion invariants
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    const koffiVendoredVer = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'native-runtime', 'node_modules', 'koffi', 'package.json'), 'utf8')).version;
+    assert.equal(pkgJson.dependencies.koffi, koffiVendoredVer, 'package.json koffi version matches vendored native-runtime Koffi');
+
+    const lock = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package-lock.json'), 'utf8'));
+    assert.ok(lock.lockfileVersion >= 3, 'package-lock.json v3 exists for npm ci');
+    assert.equal(lock.packages[''].version, pkgJson.version, 'lockfile root version matches package.json');
+    assert.equal(lock.packages['node_modules/koffi'].version, koffiVendoredVer, 'lockfile tracks Koffi version for Dependabot');
+    assert.ok(!JSON.stringify(lock).includes('registry.npmmirror.com'), 'lockfile uses official registry.npmjs.org URLs');
+
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
+    const qrSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'quota-reader.js'), 'utf8');
+    assert.ok(!/Kimi(小蓝球| Little Blue Ball) v\d+\.\d+\.\d+/.test(mainSrc), 'no hardcoded version in main.js about message');
+    assert.ok(!/KimiBallPet\/\d+\.\d+\.\d+/.test(qrSrc), 'no hardcoded version in quota-reader UA');
+    assert.ok(mainSrc.includes("if (TEST_MODE) {\n    ipcMain.handle('test:state'"), 'test IPC only registered inside if (TEST_MODE)');
+    assert.ok(mainSrc.includes("require('./test-actions')") && mainSrc.indexOf("require('./test-actions')") > mainSrc.indexOf("if (TEST_MODE)"), 'test-actions required lazily inside TEST_MODE');
+    const preSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload', 'preload.js'), 'utf8');
+    assert.ok(preSrc.includes('if (isTestMode) {\n  api.testAction'), 'preload only exposes test methods in test mode');
+
+    const buildSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-windows.mjs'), 'utf8');
+    assert.ok(buildSrc.includes('test-actions\\.js') && buildSrc.includes('assertAllAsciiPaths') && buildSrc.includes('SHA256SUMS.txt') && buildSrc.includes('RELEASE_BODY.md'),
+      'build script excludes test-actions from asar, asserts ASCII EN bundle, emits SHA256SUMS and RELEASE_BODY');
+
+    // Community & security hygiene files exist
+    for (const rel of ['SECURITY.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/workflows/ci.yml', '.github/workflows/release.yml', 'scripts/e2e-tests.cjs']) {
+      assert.ok(fs.existsSync(path.join(__dirname, '..', rel)), `repo hygiene file present: ${rel}`);
+    }
+  }
+
   console.log(`Unit tests passed (curated lines: ${packCount} ZH + ${packCountEn} EN).`);
 }
 

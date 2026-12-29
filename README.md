@@ -1,76 +1,112 @@
 # Kimi Little Blue Ball — Unofficial Windows 11 Desktop Pet
 
 > **Unofficial fan project.** Not endorsed by, sponsored by, or affiliated with Moonshot AI (月之暗面).
-> The blue ball animation asset comes from MoonshotAI's open-source [`kimi-code`](https://github.com/MoonshotAI/kimi-code) repository (MIT License). This project is free, open source, and unofficial.
+> The blue ball animation asset (`kimi_avatar_default.riv`) comes from MoonshotAI's open-source [`kimi-code`](https://github.com/MoonshotAI/kimi-code) repository (MIT License). Free, open source, and unofficial.
 
 ![Kimi Little Blue Ball preview](docs/preview.gif)
 
-A tiny blue companion that lives on your Windows 11 desktop, built with Electron, Rive Canvas (`@rive-app/canvas` 2.61), and native Win32 window positioning. It also pairs with **Kimi Code** as a live status buddy with a read-only plan quota chip.
+A tiny blue companion on your Windows 11 desktop built with Electron, Rive Canvas (`@rive-app/canvas` 2.61), and native Win32 window positioning. It also pairs with **Kimi Code** as a status buddy with a read-only plan quota chip.
 
 - **Download (Windows 11 x64)**: [Latest GitHub Release](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)
-- **Language**: Full Chinese / English UI switch (menus, bubbles, About dialog, chips, work alerts, line packs).
+- **Interface languages**: Full Chinese / English switch (Chinese systems default to 中文 and other systems to English on a brand-new install; manual choice is saved forever).
 
-## Features
+## Downloads (two layouts, same app)
 
-- **Official animation asset, untouched visuals**: renders `kimi_avatar_default.riv` (`KimiAvator_homepage` state machine) locally. Never recolored, non-uniformly stretched, or structurally altered.
-- **Natural desktop interactions**: head pats, body pokes, double-click particle jumps, native `SetWindowPos` smooth dragging with optional inertia, scroll-wheel resize (64–440 px), gaze following, and staged warning / angry / cool-down moods.
-- **Cursor chase & roaming**: chases your mouse cursor with physics matched to your monitor's refresh rate (`Display.refreshRate`), optional free roaming, and smart idle/active frame scheduling (30 fps idle, full frame rate while active).
-- **Chinese / English one-click switch**: switch from the bottom menu item (`语言 Language`). Includes the original 528 Chinese lines plus a separate **264 short-line English library** across 4 styles (`Gentle`, `Co-worker`, `Study Buddy`, `Sassy`), and supports custom lines.
-- **Themes**: Moonlit (月之亮面) and Dark Side (月之暗面), with optional Windows 11 light/dark sync.
-- **Blue Ball Desk (Kimi Code integration)**: official hooks for status (working / done / permission needed / failure) plus a read-only `/usages` quota chip. **Privacy-first**: hook scripts exit 0 within 200 ms with empty stdout/stderr, never block Kimi Code, and never send prompt text, model replies, session titles, or tool commands anywhere. The quota reader never reads or uses `refresh_token`, never writes credential files, and only queries official `api.kimi.com` / `api.kimi.ai` endpoints (refuses redirects and custom base URLs).
+Every release provides two zip variants plus `SHA256SUMS.txt` (and CI-built releases also carry auto-generated checksums in the release notes):
 
-## Install & Run (from GitHub Releases)
+| Variant | Root layout | Best for |
+| --- | --- | --- |
+| `KimiLittleBlueBall-Win11-x64-vX.Y.Z.zip` | `KimiLittleBlueBall.exe`, `README.txt` (bilingual guide), `CreateShortcut.bat`, `app/` | **International users** — **100% ASCII file paths** inside the entire zip, so no extractor or shortcut can garble non-ASCII names |
+| `Kimi小蓝球桌宠-Win11-x64-vX.Y.Z.zip` | `Kimi小蓝球桌宠.exe`, `使用说明-Readme.txt`, `创建桌面快捷方式.bat`, `app/` | Chinese-friendly desktop names |
 
-1. Open the [Releases](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest) page and download `KimiLittleBlueBall-Win11-x64-v2.2.3.zip` (or the Chinese-named zip — they contain the same app).
-2. **Fully quit any older version** from the tray menu, then extract the new zip into a **brand-new empty folder**. Do not overwrite an old folder.
-3. Top-level layout (4 clean items):
-   - `Kimi小蓝球桌宠.exe` — double-click this tiny native launcher (has the blue-ball icon, no console window).
-   - `使用说明-Readme.txt` — bilingual guide (Chinese on top, English below).
-   - `创建桌面快捷方式.bat` — optional desktop shortcut creator.
-   - `app/` — the complete Electron runtime and licenses (`app/LICENSE-MoonshotAI.txt`, `app/THIRD_PARTY_NOTICES.md`, `app/README.md`). Keep `app/` together with the root launcher.
-4. **SmartScreen note**: builds are not code-signed. On first launch click **More info → Run anyway** (verify your download source / SHA-256 on the release page), or build it yourself from source below.
-5. To switch language: right-click the ball → bottom item **`语言 Language: ...`** (Chinese ↔ English). Your choice is saved in `%APPDATA%\KimiBallPet\settings.json`. On the very first launch (no saved settings), Chinese systems start in Chinese and other systems start in English.
+- `app/` inside the English zip uses `app/KimiLittleBlueBall.exe` and `app/app.ico` (pure ASCII paths); the Chinese zip uses `app/Kimi小蓝球桌宠.exe`. Both Electron EXEs are the **original unmodified Electron binary renamed only** (no PE/icon resource edits).
+- The root launcher EXE is the **same prebuilt native launcher** in both zips; it auto-detects either child name inside `app/`.
+- Settings, language choice, and custom lines live in `%APPDATA%\KimiBallPet\` and are shared across both layouts.
+
+## Install & Run
+
+1. Fully quit any older pet from its tray menu first.
+2. Extract the zip into a **brand-new empty folder** (keep `app/` together with the root launcher; do not copy the launcher alone elsewhere).
+3. Double-click the root launcher EXE (`KimiLittleBlueBall.exe` or `Kimi小蓝球桌宠.exe`).
+4. **SmartScreen**: personal builds are not code-signed. Click **More info → Run anyway** after verifying your download source and SHA-256 checksum, or build it yourself from source.
+5. Switch UI language anytime from the bottom right-click menu item **`语言 Language: ...`** (saved in `%APPDATA%\KimiBallPet\settings.json`).
 
 ### Shortcuts
 - `Ctrl+Shift+K` — exit click-through (recover mouse interaction)
 - `Ctrl+Shift+H` — show / hide the pet
-- `Space` — jump (when the pet window is focused); `Esc` — hide bubble
+- `Space` — jump (when pet window focused); `Esc` — hide bubble
 
-## Build & Test from Source
+## Features
 
-Requirements: Node.js 20.19.5+ (Node 22 LTS recommended) on Windows x64.
+- **Official Rive animation asset untouched**: `kimi_avatar_default.riv` (`KimiAvator_homepage` state machine) rendered locally with vendored `@rive-app/canvas` 2.61.0 (`src/renderer/vendor/rive-runtime.js` and `rive.wasm` — never auto-upgraded behind your back).
+- **Playful & smooth**: head pats, body pokes, double-click particle jumps, native `SetWindowPos` dragging with optional inertia, wheel resize (64–440 px), gaze following, staged warning / angry / cool-down moods, cursor chase matched to monitor refresh rate (`Display.refreshRate`), idle/active frame throttle (30 fps idle / full frame rate when active).
+- **Chinese & English line packs**: original 528 Chinese lines plus a separate 264 short-line English library (`Gentle`, `Co-worker`, `Study Buddy`, `Sassy`; max 33 characters per line), plus custom lines (up to 48 characters per line, emoji-safe trimming).
+- **Blue Ball Desk (Kimi Code)**: official hooks for status (`SessionStart`, `UserPromptSubmit`, `Stop`, `StopFailure`, `Interrupt`, `PermissionRequest`, `PermissionResult`, `SessionEnd`, `SessionHeartbeat`) plus read-only plan quota chip.
+
+## Security & Privacy Boundaries (exact details)
+
+- **Hooks never block or leak content**: only marked `[[hooks]]` entries containing `--kimi-ball-pet-hook` are added/removed (config backed up first; user hooks and non-standard inline tables left untouched). Hook script has empty stdout/stderr, exit code 0, and a 200 ms hard exit. It sends local UDP packets to `127.0.0.1` (random port, `timingSafeEqual`-checked token).
+- **Complete hook field whitelist** (strings sliced to max 80 chars): `notification_type`, `finish_reason`, `stop_hook_active`, `severity`, `is_steer`, `session_id` (session UUID, not content), `hook_event_name`, `reason`, `tool_name` (tool name only, never command arguments). `prompt`, `response_text`, and `session_title` are **never** forwarded.
+- **Quota reader (`src/main/quota-reader.js`)**:
+  - Reads `access_token` and `expires_at` (plus read-only `revoked_reason_code` check) from OAuth credential JSON. **Never reads or uses `refresh_token`**, never writes credential files, never creates files in `.kimi-code`.
+  - **Also reads (if present, read-only)** `<kimi-code>/device_id` (1–128 bytes, format `[A-Za-z0-9-]{8,80}`) and sends it as header `X-Msh-Device-Id` so gateway rate-limit buckets match your Kimi Code device. It never creates this file and only sends it to official endpoints. Non-auth custom headers (never overriding Authorization/Host/framing headers) may be read from official environment settings.
+  - Only queries `https://api.kimi.com/coding/v1/usages` or `https://api.kimi.ai/coding/v1/usages`; refuses redirects; rejects non-official base URLs (token never sent there); skips expired tokens without network requests; caches only non-sensitive percentages/reset times. Respects 429 (60 s) and network (20 s) backoffs plus 3 s manual cooldown.
+- **Test isolation**: test-only IPC (`test:state`, `test:action`) is registered only when `KIMI_PET_TEST=1`, preload exposes `testAction`/`testState` only with the test flag, and `test-actions.js` (which holds test probes like arbitrary test URL fetch or bridge-token inspection) is **excluded from production `app.asar`** and asserted absent at build time.
+- **Resilience**: `pet.log` rotates to `pet.log.old` when exceeding 2 MB; unexpected renderer crashes (`crashed` / `abnormal-exit` / `oom`, never clean exit or manual kill) auto-reload after 2 s, limited to at most 2 reloads per 60 seconds.
+
+## Building, Testing, and Dependencies
+
+Requirements: Node.js 20.19.5+ (Node 22 LTS recommended), npm. Dependencies are locked by `package-lock.json` (use `npm ci` for exact installs).
 
 ```bash
-npm install
-npm run test:unit
-npm start
-# Build Windows x64 zip into dist/ (mirror optional, helpful in CN):
-ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm run pack:win
+npm ci
+npm run test:unit       # Pure Node unit tests (geometry, chase physics, Koffi, hooks TOML/UDP, atomic writes, quota reader, resilience, lockfile guards)
+npm start               # Dev start (builds renderer via esbuild first)
+
+# Electron GUI E2E on Linux under Xvfb (CI runs this on ubuntu-latest):
+xvfb-run -a -s "-screen 0 1600x1000x24 -ac" npm run test:e2e
+
+# Windows x64 packaging (outputs both zips + SHA256SUMS.txt + RELEASE_BODY.md into dist/):
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node scripts/build-windows.mjs
 ```
 
-- Prebuilt Koffi 3.6.0 binaries are vendored in `native-runtime/node_modules` (outside `app.asar` via `extraResource`).
-- The Electron executable's PE resources and icon are **not modified**. The blue-ball icon EXE at the bundle root is a separate tiny native C launcher (`native-launcher/launcher-win-x64.exe`).
-- CI (`.github/workflows/ci.yml`) runs unit tests on Windows for every push.
+- **Koffi 3.6.0**: declared in `package.json` (so `package-lock.json` and Dependabot track it) and pre-vendored in `native-runtime/node_modules` for zero node-gyp builds outside `app.asar`. Unit tests assert `package.json` and vendored Koffi versions match; when bumping Koffi, sync `native-runtime/node_modules` as well. Windows packaging strips `koffi-linux-x64` so release bundles ship Windows binaries only.
+- **CI workflows** (`.github/workflows/`): `ci.yml` runs unit tests on Ubuntu + Windows and full Electron E2E under Xvfb on every push/PR. `release.yml` triggers on tag push `v*` (tag must match `package.json` version), runs unit tests, builds both zips, writes SHA-256 checksums into release notes, and uploads all assets automatically to GitHub Releases.
+- **Dependabot & templates**: `.github/dependabot.yml` checks npm (including Electron) and GitHub Actions weekly; `SECURITY.md` and `.github/ISSUE_TEMPLATE/` provide vulnerability reporting guidance and bug templates.
+
+## Native launcher rebuild & verification (`native-launcher/`)
+
+- The prebuilt `native-launcher/launcher-win-x64.exe` (126,976 bytes) is a tiny GUI-subsystem C program (`launcher.c`, `icon.rc`) compiled with **Zig 0.17.1**.
+- Its SHA-256 is:
+  `49342273633614b7891ad7eaeb3d088e852fa4340b40e11c89f81349aca01589`
+- To rebuild with the same compiler version (`build.sh` uses `zig` on PATH or `$ZIG`):
+  ```bash
+  ZIG=/path/to/zig-0.17.1/zig bash native-launcher/build.sh
+  ```
+  Equivalent command:
+  ```bash
+  zig cc -target x86_64-windows-gnu -municode -O2 -s -static \
+    native-launcher/launcher.c native-launcher/icon.rc -Wl,--subsystem,windows \
+    -o native-launcher/launcher-win-x64.exe -luser32 -lkernel32
+  ```
+  (Run inside `native-launcher/` for relative paths.) With Zig **0.17.1** two consecutive builds were verified **byte-identical** (same SHA-256 above). The prebuilt binary is not code-signed; you can always compile it yourself or run the repo directly with Electron.
 
 ## License & Attribution
 
-- Original desktop pet code in this repository: **MIT License** (see `LICENSE`).
-- Blue ball mascot Rive file (`kimi_avatar_default.riv`): from `MoonshotAI/kimi-code`, Copyright (c) Moonshot AI, MIT License. Full upstream license text is included in `LICENSE-MoonshotAI.txt` and `THIRD_PARTY_NOTICES.md`. Kimi names and trademarks belong to their respective owners; this project does not claim any official endorsement.
-- Third-party runtime licenses (Rive, Koffi, etc.): see `THIRD_PARTY_NOTICES.md`.
+- Project code: **MIT License** (`LICENSE`).
+- Blue ball Rive asset (`kimi_avatar_default.riv`): from `MoonshotAI/kimi-code`, Copyright (c) Moonshot AI, MIT License (`LICENSE-MoonshotAI.txt` and `THIRD_PARTY_NOTICES.md`). Kimi names and trademarks belong to their respective owners; no official endorsement is claimed.
+- Third-party notices (Rive runtime MIT, Koffi MIT, etc.): `THIRD_PARTY_NOTICES.md`. Please keep these files and the non-official notice when redistributing.
 
 ---
 
-## 中文版说明（中文用户请看这里）
+## 中文版说明
 
-个人非官方桌面宠物，与月之暗面（Moonshot AI）无官方背书、赞助或关联。蓝球形象与动画来自 MoonshotAI 开源仓库 `kimi-code` 的 `kimi_avatar_default.riv`（MIT），未改色、未拉伸、未改结构。
+个人非官方桌面宠物，与月之暗面（Moonshot AI）无官方背书、赞助或关联。蓝球动画来自 MoonshotAI 开源仓库 `kimi-code` 的 `kimi_avatar_default.riv`（MIT），蓝球未改色、未拉伸、未改结构；Electron 本体 EXE 的 PE 资源和图标未改动（只改文件名），根目录蓝球图标 EXE 是独立的原生 C 启动器。
 
-- **下载**：点上方 [Latest GitHub Release](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)，下载 zip 后先在旧版托盘彻底「退出小蓝球」，再解压到一个**全新的空文件夹**。
-- **运行**：双击根目录带蓝球图标的 `Kimi小蓝球桌宠.exe`（根目录只有它、`使用说明-Readme.txt`、`创建桌面快捷方式.bat` 和 `app/` 文件夹四样，保持原样不要单独拆走启动器）。
-- **SmartScreen 提示**：个人未签名程序首次运行可能弹提示，确认来源后点「更多信息」→「仍要运行」，也可以按上面的命令从源码自己打包。
-- **切换中英文**：右键菜单底部的 `语言 Language` 一键切换，立即生效并自动记忆。中文原版 528 句保留；英文是单独写的 4 种风格共 264 句短台词，气泡内完整显示。也支持 16 个分类的自定义台词（每句最多 48 字符）。
-- **蓝球工位（Kimi Code）**：菜单里一键开启官方 Hook 状态联动与额度胶囊；若 CLI 已开着需输入 `/reload`。Hook 不阻塞、不拦截，只传本机白名单状态字段，**绝不上传你的输入文字、模型回复或会话标题**；额度只读官方接口、绝不使用 `refresh_token`。
-- **更多中文说明**：直接阅读压缩包根目录的 `使用说明-Readme.txt`（上中文、下英文）。
+- **下载**：打开 [GitHub Releases](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)。海外用户或担心中文文件名乱码选 `KimiLittleBlueBall-...zip`（压缩包内全部路径都是纯英文/ASCII，内含 `README.txt` 中英说明）；喜欢中文桌面名选 `Kimi小蓝球桌宠-...zip`（根目录 `Kimi小蓝球桌宠.exe` + `使用说明-Readme.txt`）。两包功能和内部数据完全通用。
+- **运行**：先彻底退出旧版，再解压到全新空文件夹，双击根目录启动器 EXE。未签名遇到 SmartScreen 点「更多信息 → 仍要运行」，也可按上面命令自己从源码打包。
+- **中英文切换**：菜单底部 `语言 Language` 一键切换并记忆。首次无设置时按系统语言默认（中文系统中文、其余英文）。中文 528 句原版 + 独立英文 264 短句（最长 33 字符），支持自定义台词（每句 ≤48 字符、emoji 不切半）。
+- **安全与隐私明细**：Hook 只传本机 9 个白名单字段（字符串 ≤80 字符）：`notification_type, finish_reason, stop_hook_active, severity, is_steer, session_id, hook_event_name, reason, tool_name`，不传 prompt、回复正文或会话标题；Hook 脚本空输出、退出码 0、200ms 硬退出。额度读取除了读凭据 `access_token`/`expires_at`（只读检查注销态），还会在已存在时只读 `.kimi-code/device_id` 作为 `X-Msh-Device-Id` 请求头发给官方 `/usages` 接口以保持限流桶一致（绝不写该文件、绝不发非官方域名）；绝不使用 `refresh_token`。
+- **测试与社区规范**：含 lockfile（`npm ci`）、单元测试与 Linux 下 Electron GUI E2E 测试（CI 自动跑），GitHub tag 推送自动构建打包发 Release 并自动写入 SHA-256；正式包不包含测试接口文件也不挂载测试 IPC。含 `SECURITY.md`（支持私密漏洞报告）、Dependabot、Issue 模板；日志超 2MB 自动轮转，渲染异常崩溃限频自动恢复。
 
-## License（许可声明）
-
-- 本项目自有代码采用 MIT 许可（`LICENSE`）。蓝球动画素材来自 `MoonshotAI/kimi-code`（© Moonshot AI，MIT，全文见 `LICENSE-MoonshotAI.txt` 与 `THIRD_PARTY_NOTICES.md`）。若你在其他网站转载或二次发布，请保留非官方声明与这些许可文件。
+更详细的用户说明见 `使用说明-Readme.txt`（上中文、下英文）。

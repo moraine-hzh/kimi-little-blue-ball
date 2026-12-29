@@ -1,0 +1,46 @@
+name: Bug report / 问题反馈
+description: Report a non-security bug (安全漏洞请用 Security 私密报告)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Unofficial personal project / 非官方个人项目。Do NOT paste tokens, credential files, or private prompt contents here.
+        **请勿**在此粘贴令牌、凭据文件或私人聊天内容；安全漏洞请走 Security → Report a vulnerability。
+  - type: input
+    id: version
+    attributes:
+      label: Pet version / 桌宠版本
+      placeholder: e.g. 2.2.4
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version / 系统版本
+      placeholder: e.g. Windows 11 23H2 (22631.xxxx), 125% DPI
+    validations:
+      required: true
+  - type: input
+    id: lang
+    attributes:
+      label: UI language / 界面语言
+      placeholder: zh or en
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: What did you do right before it happened? / 问题发生前做了什么？
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual / 期望与实际表现
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Optional log tail / 可选日志片段
+      description: Sanitize any personal info from %APPDATA%\KimiBallPet\pet.log before pasting. / 粘贴前请隐去私人路径信息。

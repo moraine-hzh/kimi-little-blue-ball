@@ -8,8 +8,9 @@ function subscribe(channel, callback) {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
-contextBridge.exposeInMainWorld('kimiPet', {
-  isTestMode: process.argv.includes('--kimi-pet-test=1'),
+const isTestMode = process.argv.includes('--kimi-pet-test=1');
+const api = {
+  isTestMode,
   showMenu: () => ipcRenderer.send('menu:show'),
   dragStart: () => ipcRenderer.send('pet:drag-start'),
   dragEnd: () => ipcRenderer.send('pet:drag-end'),
@@ -25,6 +26,10 @@ contextBridge.exposeInMainWorld('kimiPet', {
   onFocus: (callback) => subscribe('pet:focus', callback),
   onTheme: (callback) => subscribe('pet:theme', callback),
   onQuota: (callback) => subscribe('pet:quota', callback),
-  testAction: (action, payload) => ipcRenderer.invoke('test:action', action, payload),
-  testState: () => ipcRenderer.invoke('test:state'),
-});
+};
+
+if (isTestMode) {
+  api.testAction = (action, payload) => ipcRenderer.invoke('test:action', action, payload);
+  api.testState = () => ipcRenderer.invoke('test:state');
+}
+contextBridge.exposeInMainWorld('kimiPet', api);
