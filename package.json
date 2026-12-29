@@ -1,0 +1,22 @@
+{
+  "name": "kimi-ball-desktop-pet",
+  "version": "2.2.3",
+  "description": "非官方 Kimi 小蓝球 Windows 桌面宠物（官方 Rive 动态形象与原生平滑拖动）",
+  "private": true,
+  "main": "src/main/main.js",
+  "author": "Unofficial personal project",
+  "license": "MIT",
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "start": "npm run build:renderer && electron .",
+    "pack:win": "npm run build:renderer && node scripts/build-windows.mjs",
+    "test:unit": "node scripts/unit-tests.cjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "18.4.4",
+    "@rive-app/canvas": "2.61.0",
+    "archiver": "7.0.1",
+    "electron": "40.10.2",
+    "esbuild": "0.25.12"
+  }
+}
