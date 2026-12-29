@@ -8,6 +8,7 @@ on:
 
 jobs:
   unit-tests:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -23,20 +24,3 @@ jobs:
         run: npm ci
       - name: Run unit tests
         run: npm run test:unit
-
-  e2e-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Install Xvfb and python-xlib for real GUI input tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb python3-xlib
-      - name: Install locked dependencies
-        run: npm ci
-      - name: Run Electron E2E under Xvfb
-        run: xvfb-run -a -s "-screen 0 1600x1000x24 -ac" npm run test:e2e

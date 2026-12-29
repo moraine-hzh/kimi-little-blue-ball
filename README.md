@@ -13,7 +13,7 @@
 - **下载地址**：[GitHub Releases 最新版](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)。
 - 每次发布提供两种 zip（功能和设置完全通用，任选其一）：
   - `KimiLittleBlueBall-Win11-x64-vX.Y.Z.zip`：根目录为 `KimiLittleBlueBall.exe`、`README.txt`（中英说明）、`CreateShortcut.bat` 和 `app/`。**整个压缩包内全部是纯英文/ASCII 路径**，任何系统或解压工具都不会出现中文文件名乱码，海外用户首选。
-  - `Kimi小蓝球桌宠-Win11-x64-vX.Y.Z.zip`：中文友好命名，根目录为 `Kimi小蓝球桌宠.exe`、`使用说明-Readme.txt`、`创建桌面快捷方式.bat` 和 `app/`。
+  - `KimiChinese-Win11-x64-vX.Y.Z.zip`：外层 zip 名纯英文（避免 GitHub 把中文附件名改成点号），压缩包内根目录为中文 `Kimi小蓝球桌宠.exe`、`使用说明-Readme.txt`、`创建桌面快捷方式.bat` 和 `app/`。
 - 每次发布附 `SHA256SUMS.txt`（或由 CI 自动写入正文）用于核对下载完整性。
 
 ### 安装运行与快捷键
@@ -68,7 +68,7 @@ Every release provides two zip variants plus `SHA256SUMS.txt` (and CI-built rele
 | Variant | Root layout | Best for |
 | --- | --- | --- |
 | `KimiLittleBlueBall-Win11-x64-vX.Y.Z.zip` | `KimiLittleBlueBall.exe`, `README.txt` (bilingual guide), `CreateShortcut.bat`, `app/` | **International users** — **100% ASCII file paths** inside the entire zip, so no extractor or shortcut can garble non-ASCII names |
-| `Kimi小蓝球桌宠-Win11-x64-vX.Y.Z.zip` | `Kimi小蓝球桌宠.exe`, `使用说明-Readme.txt`, `创建桌面快捷方式.bat`, `app/` | Chinese-friendly desktop names |
+| `KimiChinese-Win11-x64-vX.Y.Z.zip` (ASCII outer name for GitHub; Chinese inner root) | `Kimi小蓝球桌宠.exe`, `使用说明-Readme.txt`, `创建桌面快捷方式.bat`, `app/` | Chinese-friendly desktop names inside |
 
 - `app/` inside the English zip uses `app/KimiLittleBlueBall.exe` and `app/app.ico` (pure ASCII paths); the Chinese zip uses `app/Kimi小蓝球桌宠.exe`. Both Electron EXEs are the **original unmodified Electron binary renamed only** (no PE/icon resource edits).
 - The root launcher EXE is the **same prebuilt native launcher** in both zips; it auto-detects either child name inside `app/`.

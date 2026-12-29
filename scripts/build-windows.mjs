@@ -180,7 +180,9 @@ assertRootInvariant(enBundle, ['KimiLittleBlueBall.exe', 'README.txt', 'CreateSh
 assertAllAsciiPaths(enBundle, 'English bundle');
 
 const zipEnPath = path.join(outDir, `KimiLittleBlueBall-Win11-x64-v${pkg.version}.zip`);
-const zipZhPath = path.join(outDir, `Kimi小蓝球桌宠-Win11-x64-v${pkg.version}.zip`);
+// Outer zip name MUST be pure ASCII: GitHub Releases rewrites non-ASCII asset filenames (e.g. to "Kimi.-...").
+// Inside the zip the Chinese root folder and launcher names are preserved unchanged.
+const zipZhPath = path.join(outDir, `KimiChinese-Win11-x64-v${pkg.version}.zip`);
 fs.rmSync(zipEnPath, { force: true });
 fs.rmSync(zipZhPath, { force: true });
 await zipFolder(path.join(stagingRoot, 'en'), zipEnPath);
@@ -194,13 +196,23 @@ const sumsPath = path.join(outDir, 'SHA256SUMS.txt');
 fs.writeFileSync(sumsPath, sums.join('\n') + '\n', 'utf8');
 
 const releaseBody = [
-  `# Kimi Little Blue Ball v${pkg.version} (Unofficial Desktop Pet for Windows 11)`,
+  `# Kimi 小蓝球桌宠 v${pkg.version}（个人非官方 Windows 11 桌宠）`,
   '',
-  'Unofficial fan project using the official `kimi_avatar_default.riv` from `MoonshotAI/kimi-code` (MIT). **Not endorsed by, sponsored by, or affiliated with Moonshot AI.**',
+  '个人非官方作品，使用 MoonshotAI 官方蓝球动画 \`kimi_avatar_default.riv\`（MIT）。**与月之暗面（Moonshot AI）无官方背书、赞助或关联。**',
   '',
-  '## Downloads',
-  `- **International (recommended overseas)** — \`KimiLittleBlueBall-Win11-x64-v${pkg.version}.zip\`: **100% ASCII file paths** inside the zip (never garbles on non-Chinese systems). Root contains \`KimiLittleBlueBall.exe\`, \`README.txt\` (bilingual guide), \`CreateShortcut.bat\`, and \`app/\`.`,
-  `- **Chinese-friendly** — \`Kimi小蓝球桌宠-Win11-x64-v${pkg.version}.zip\`: Chinese-named root launcher and guide. Both contain the same app.`,
+  '## 下载哪个 zip',
+  `- **国际纯路径版（海外首选）** — \`KimiLittleBlueBall-Win11-x64-v${pkg.version}.zip\`：压缩包内部全部是纯英文/ASCII 路径，任何系统解压都不乱码。`,
+  `- **中文友好版** — \`KimiChinese-Win11-x64-v${pkg.version}.zip\`：外层 zip 名用纯英文是因为 GitHub 会自动把非英文附件名改成点号；解压后内部仍是中文目录和 \`Kimi小蓝球桌宠.exe\` 启动器，内容与英文包完全通用。`,
+  '',
+  '---',
+  '',
+  '## English Version',
+  '',
+  'Unofficial fan project using the official \`kimi_avatar_default.riv\` from \`MoonshotAI/kimi-code\` (MIT). **Not endorsed by, sponsored by, or affiliated with Moonshot AI.**',
+  '',
+  '### Downloads',
+  `- **International (recommended overseas)** — \`KimiLittleBlueBall-Win11-x64-v${pkg.version}.zip\`: **100% ASCII file paths** inside the zip. Root contains \`KimiLittleBlueBall.exe\`, \`README.txt\` (bilingual guide), \`CreateShortcut.bat\`, and \`app/\`.`,
+  `- **Chinese-friendly** — \`KimiChinese-Win11-x64-v${pkg.version}.zip\`: ASCII outer filename (GitHub renames non-ASCII asset names); inside the zip the Chinese folder and \`Kimi小蓝球桌宠.exe\` launcher are unchanged.`,
   '',
   '## Quick Start',
   '1. Fully exit any older pet from its tray menu first.',

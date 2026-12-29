@@ -22,6 +22,27 @@ const { LINE_PACKS, LINE_PACKS_EN, CATEGORIES, parseCustomSections } = require('
 const { HOOK_EVENTS } = require('../src/main/kimi-code-hooks');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function withTimeout(promise, ms, label) {
+  let timer = null;
+  return Promise.race([
+    promise.finally(() => { if (timer) clearTimeout(timer); }),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Timeout ${ms}ms: ${label}`)), ms);
+    }),
+  ]);
+}
+
+async function closeElectronSafe(app) {
+  if (!app) return;
+  try {
+    await Promise.race([app.close().catch(() => {}), sleep(10000)]);
+  } catch {}
+  try {
+    const proc = app.process();
+    if (proc && proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
+  } catch {}
+}
+
 function xtestRightClick(x, y) {
   const py = `
 from Xlib import display, X
@@ -85,7 +106,8 @@ async function main() {
 
   const app = await electron.launch({
     executablePath: ELECTRON_EXE,
-    args: [APP_DIR, '--no-sandbox', '--disable-dev-shm-usage'],
+    args: [APP_DIR, '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+    timeout: 30000,
     env: {
       ...process.env,
       KIMI_PET_TEST: '1',
@@ -95,7 +117,7 @@ async function main() {
     },
   });
 
-  const page = await app.firstWindow();
+  const page = await app.firstWindow({ timeout: 30000 });
   const pageErrors = [];
   const consoleErrors = [];
   const externalRequests = [];
@@ -103,9 +125,9 @@ async function main() {
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('request', (r) => { const u = r.url(); if (!u.startsWith('kimi-pet:') && !u.startsWith('data:') && !u.startsWith('devtools:')) externalRequests.push(u); });
 
-  const state = () => page.evaluate(() => window.kimiPet.testState());
-  const action = (a, p = {}) => page.evaluate(([a, p]) => window.kimiPet.testAction(a, p), [a, p]);
-  const snap = () => page.evaluate(() => window.__kimiPetTest.snapshot());
+  const state = () => withTimeout(page.evaluate(() => window.kimiPet.testState()), 15000, 'testState');
+  const action = (a, p = {}) => withTimeout(page.evaluate(([a, p]) => window.kimiPet.testAction(a, p), [a, p]), 15000, `testAction ${a}`);
+  const snap = () => withTimeout(page.evaluate(() => window.__kimiPetTest.snapshot()), 15000, 'snapshot');
   const centerOf = (s) => ({ x: s.bounds.x + s.bounds.width / 2, y: s.bounds.y + 68 + s.settings.petSize / 2 });
   const waitFor = async (fn, timeout = 4000, label = 'condition') => {
     const t0 = Date.now();
@@ -385,6 +407,8 @@ async function main() {
     {
       await app.evaluate(async ({ BrowserWindow }) => {
         const w = BrowserWindow.getAllWindows()[0];
+        w.__goneCountForTest = 0;
+        w.webContents.on('render-process-gone', () => { w.__goneCountForTest = (w.__goneCountForTest || 0) + 1; });
         w.webContents.forcefullyCrashRenderer();
         return true;
       });
@@ -397,7 +421,7 @@ async function main() {
         try {
           const exec = w.webContents.executeJavaScript('window.__kimiPetTest ? { ready: window.__kimiPetTest.snapshot().ready, playing: window.__kimiPetTest.snapshot().smPlaying } : { ready: false, playing: false, why: "no-test-obj" }').catch(() => ({ ready: false, playing: false, why: 'eval-err' }));
           const r = await Promise.race([exec, timeout]);
-          return { ...r, url: w.webContents.getURL(), vis: w.isVisible() };
+          return { ...r, url: w.webContents.getURL(), vis: w.isVisible(), goneFired: w.__goneCountForTest || 0, pid: w.webContents.getOSProcessId() };
         } catch { return { ready: false, playing: false, why: 'catch' }; }
       });
       let lastDiag = null;
@@ -425,7 +449,7 @@ async function main() {
 
     console.log('ALL ELECTRON E2E TESTS PASSED');
   } finally {
-    await app.close().catch(() => {});
+    await closeElectronSafe(app);
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 
@@ -433,20 +457,23 @@ async function main() {
   const prodUd = path.join(os.tmpdir(), `kimi-prod-probe-${process.pid}-${Date.now()}`);
   const prodApp = await electron.launch({
     executablePath: ELECTRON_EXE,
-    args: [APP_DIR, '--no-sandbox', '--disable-dev-shm-usage'],
+    args: [APP_DIR, '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+    timeout: 30000,
     env: { ...process.env, KIMI_PET_USER_DATA: prodUd, KIMI_CODE_HOME: path.join(prodUd, 'kc'), KIMI_PET_DEFAULT_LANG: 'zh' },
   });
   try {
-    const pp = await prodApp.firstWindow();
+    const pp = await prodApp.firstWindow({ timeout: 30000 });
     await pp.waitForFunction(() => Boolean(window.kimiPet) && Boolean(document.querySelector('canvas')), null, { timeout: 12000 });
     await sleep(2500);
     const surface = await pp.evaluate(() => ({ action: typeof window.kimiPet.testAction, state: typeof window.kimiPet.testState, snapObj: typeof window.__kimiPetTest }));
     assert.deepEqual(surface, { action: 'undefined', state: 'undefined', snapObj: 'undefined' }, 'production preload exposes zero test bridge methods');
     console.log('PASS 9: production mode (KIMI_PET_TEST unset) exposes no test bridge on window.kimiPet');
   } finally {
-    await prodApp.close().catch(() => {});
+    await closeElectronSafe(prodApp);
     fs.rmSync(prodUd, { recursive: true, force: true });
   }
 }
 
-main().catch((e) => { console.error('E2E FAILED:', e); process.exit(1); });
+main()
+  .then(() => process.exit(0))
+  .catch((e) => { console.error('E2E FAILED:', e); process.exit(1); });

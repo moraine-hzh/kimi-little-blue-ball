@@ -4,15 +4,25 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     groups:
       electron-patch:
         patterns:
           - "electron"
-    # Note: Electron security updates come via npm bumps here. If Koffi ever bumps, also sync
-    # native-runtime/node_modules (unit tests assert package.json koffi version matches vendored Koffi).
+        update-types:
+          - "patch"
+    ignore:
+      # Electron major/minor bumps change Chromium too — upgrade deliberately after testing.
+      - dependency-name: "electron"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Skip routine semver-major auto PRs (security updates still come from Dependabot security alerts).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

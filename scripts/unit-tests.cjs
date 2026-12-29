@@ -812,21 +812,26 @@ async function run() {
     assert.equal(lock.packages['node_modules/koffi'].version, koffiVendoredVer, 'lockfile tracks Koffi version for Dependabot');
     assert.ok(!JSON.stringify(lock).includes('registry.npmmirror.com'), 'lockfile uses official registry.npmjs.org URLs');
 
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
-    const qrSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'quota-reader.js'), 'utf8');
+    // Normalize CRLF -> LF: Windows checkout (core.autocrlf=true) rewrites line endings to \r\n.
+    const readSrc = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
+    const mainSrc = readSrc('src/main/main.js');
+    const qrSrc = readSrc('src/main/quota-reader.js');
     assert.ok(!/Kimi(小蓝球| Little Blue Ball) v\d+\.\d+\.\d+/.test(mainSrc), 'no hardcoded version in main.js about message');
     assert.ok(!/KimiBallPet\/\d+\.\d+\.\d+/.test(qrSrc), 'no hardcoded version in quota-reader UA');
     assert.ok(mainSrc.includes("if (TEST_MODE) {\n    ipcMain.handle('test:state'"), 'test IPC only registered inside if (TEST_MODE)');
     assert.ok(mainSrc.includes("require('./test-actions')") && mainSrc.indexOf("require('./test-actions')") > mainSrc.indexOf("if (TEST_MODE)"), 'test-actions required lazily inside TEST_MODE');
-    const preSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload', 'preload.js'), 'utf8');
+    const preSrc = readSrc('src/preload/preload.js');
     assert.ok(preSrc.includes('if (isTestMode) {\n  api.testAction'), 'preload only exposes test methods in test mode');
+    // Regression check: the same guards must pass when source files use CRLF on Windows runners.
+    assert.ok(mainSrc.replace(/\n/g, '\r\n').replace(/\r\n/g, '\n').includes("if (TEST_MODE) {\n    ipcMain.handle('test:state'"));
 
-    const buildSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-windows.mjs'), 'utf8');
+    const buildSrc = readSrc('scripts/build-windows.mjs');
+    assert.ok(buildSrc.includes('KimiChinese-Win11-x64-v'), 'Chinese outer zip filename is pure ASCII (GitHub renames non-ASCII asset names)');
     assert.ok(buildSrc.includes('test-actions\\.js') && buildSrc.includes('assertAllAsciiPaths') && buildSrc.includes('SHA256SUMS.txt') && buildSrc.includes('RELEASE_BODY.md'),
       'build script excludes test-actions from asar, asserts ASCII EN bundle, emits SHA256SUMS and RELEASE_BODY');
 
     // Community & security hygiene files exist
-    for (const rel of ['SECURITY.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/workflows/ci.yml', '.github/workflows/release.yml', 'scripts/e2e-tests.cjs']) {
+    for (const rel of ['SECURITY.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/workflows/ci.yml', '.github/workflows/e2e.yml', '.github/workflows/release.yml', 'scripts/e2e-tests.cjs']) {
       assert.ok(fs.existsSync(path.join(__dirname, '..', rel)), `repo hygiene file present: ${rel}`);
     }
   }
