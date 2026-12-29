@@ -14,7 +14,7 @@
     "test:e2e": "node scripts/e2e-tests.cjs"
   },
   "devDependencies": {
-    "@electron/packager": "18.4.4",
+    "@electron/packager": "20.3.1",
     "@rive-app/canvas": "2.61.0",
     "archiver": "7.0.1",
     "electron": "40.10.2",
