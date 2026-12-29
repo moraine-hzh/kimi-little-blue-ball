@@ -1,14 +1,65 @@
-# Kimi Little Blue Ball — Unofficial Windows 11 Desktop Pet
+# Kimi 小蓝球桌宠 — 个人非官方 Windows 11 桌面宠物 | Kimi Little Blue Ball
 
-> **Unofficial fan project.** Not endorsed by, sponsored by, or affiliated with Moonshot AI (月之暗面).
-> The blue ball animation asset (`kimi_avatar_default.riv`) comes from MoonshotAI's open-source [`kimi-code`](https://github.com/MoonshotAI/kimi-code) repository (MIT License). Free, open source, and unofficial.
+> **非官方声明**：个人非官方作品，与月之暗面（Moonshot AI）无官方背书、赞助或关联。
+> **Unofficial notice**: Fan-made project, not endorsed by, sponsored by, or affiliated with Moonshot AI.
 
 ![Kimi Little Blue Ball preview](docs/preview.gif)
 
-A tiny blue companion on your Windows 11 desktop built with Electron, Rive Canvas (`@rive-app/canvas` 2.61), and native Win32 window positioning. It also pairs with **Kimi Code** as a status buddy with a read-only plan quota chip.
+## 中文版说明（中文用户请看这里）
 
-- **Download (Windows 11 x64)**: [Latest GitHub Release](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)
-- **Interface languages**: Full Chinese / English switch (Chinese systems default to 中文 and other systems to English on a brand-new install; manual choice is saved forever).
+个人非官方桌面宠物，与月之暗面（Moonshot AI）无官方背书、赞助或关联。蓝球动画来自 MoonshotAI 开源仓库 `kimi-code` 的 `kimi_avatar_default.riv`（MIT），未改色、未拉伸、未改结构；Electron 本体 EXE 的 PE 资源和图标未改动（只改文件名），根目录蓝球图标 EXE 是独立的原生 C 启动器。
+
+### 下载与压缩包选择
+- **下载地址**：[GitHub Releases 最新版](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)。
+- 每次发布提供两种 zip（功能和设置完全通用，任选其一）：
+  - `KimiLittleBlueBall-Win11-x64-vX.Y.Z.zip`：根目录为 `KimiLittleBlueBall.exe`、`README.txt`（中英说明）、`CreateShortcut.bat` 和 `app/`。**整个压缩包内全部是纯英文/ASCII 路径**，任何系统或解压工具都不会出现中文文件名乱码，海外用户首选。
+  - `Kimi小蓝球桌宠-Win11-x64-vX.Y.Z.zip`：中文友好命名，根目录为 `Kimi小蓝球桌宠.exe`、`使用说明-Readme.txt`、`创建桌面快捷方式.bat` 和 `app/`。
+- 每次发布附 `SHA256SUMS.txt`（或由 CI 自动写入正文）用于核对下载完整性。
+
+### 安装运行与快捷键
+1. 先在旧版托盘右键彻底「退出小蓝球」，把新 zip 解压到一个**全新的空文件夹**（不要覆盖旧目录，保持 `app/` 与根启动器在一起，不要单独拷走启动器）。
+2. 双击根目录启动器 EXE（英文包是 `KimiLittleBlueBall.exe`，中文包是 `Kimi小蓝球桌宠.exe`）。未签名遇到 SmartScreen 点「更多信息」→「仍要运行」，或从源码自行打包。
+3. **切换中英文**：菜单底部 `语言 Language` 一键切换并永久记忆。首次无设置时中文系统默认中文、其他语言系统默认英文。手动切换一次后即使系统语言改变也始终以你的选择为准。
+- 快捷键：`Ctrl+Shift+K` 关闭鼠标穿透；`Ctrl+Shift+H` 显示/隐藏；窗口聚焦时 `Space` 跳跃、`Esc` 收起气泡。
+
+### 主要功能
+- **官方原版动画**：本地用 `@rive-app/canvas` 2.61 渲染 `kimi_avatar_default.riv`，运行时本地打包不会自动升级漂移。
+- **互动与桌面表现**：摸头、戳身体、双击跳跃撒粒子、`SetWindowPos` 平滑拖拽与惯性、滚轮 64～440 缩放、视线跟随、分阶段不耐烦/生气/消气、跟随显示器刷新率的追光标、空闲 30fps / 活跃满帧省电调度。
+- **双语台词库**：中文原版 528 句保留；独立英文短句库 4 风格（`Gentle` / `Co-worker` / `Study Buddy` / `Sassy`）共 264 句（单句 ≤33 字符气泡完整显示）；支持 16 分类自定义台词（每句 ≤48 字符，emoji 安全截断）。
+- **蓝球工位（Kimi Code）**：官方 9 类 Hooks 状态联动 + 只读套餐额度胶囊。
+
+### 安全与隐私明细
+- **Hook 不阻塞、不外传内容**：只增删含 `--kimi-ball-pet-hook` 标记的项（改前备份、不动你原有配置），脚本空 stdout/stderr、退出码恒 0、200ms 硬退出，只向 `127.0.0.1` 本机 UDP 发送 **9 个白名单字段**（字符串截断至 80 字符）：`notification_type`、`finish_reason`、`stop_hook_active`、`severity`、`is_steer`、`session_id`（会话 UUID，非聊天内容）、`hook_event_name`、`reason`、`tool_name`（仅工具名不含命令参数）。绝不外传 `prompt`、`response_text`、`session_title` 或工具命令内容。
+- **额度读取边界**：只读凭据 `access_token` 和 `expires_at`（只读检查注销状态），绝不读/用 `refresh_token`，绝不写凭据文件或在 `.kimi-code` 建文件；若 `.kimi-code/device_id` 已存在会**只读复用**作为 `X-Msh-Device-Id` 请求头发给官方接口保持限流桶一致（绝不写该文件）。只请求 `api.kimi.com` / `api.kimi.ai` 官方 `/usages`，拒绝重定向，非官方自定义地址不发令牌，过期令牌不发网络请求，本地只缓存非敏感百分比与时间（429 退避 60s、网络错误退避 20s、手动 3s 冷却）。
+- **测试隔离与运行健壮性**：测试 IPC 仅在 `KIMI_PET_TEST=1` 注册，preload 仅测试模式暴露测试桥，`test-actions.js` 不进入正式包 `app.asar`（构建时自动断言）；日志超 2MB 自动轮转为 `pet.log.old`；渲染异常崩溃（非主动退出/手动结束）限频自动恢复（每分钟最多 2 次）。
+
+### 构建、测试、依赖与启动器复现
+```bash
+npm ci
+npm run test:unit
+npm start
+# Linux Xvfb 下跑完整 Electron GUI 端到端测试（CI 自动运行）：
+xvfb-run -a -s "-screen 0 1600x1000x24 -ac" npm run test:e2e
+# 打包 Windows x64 两个 zip + SHA256SUMS.txt + RELEASE_BODY.md：
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node scripts/build-windows.mjs
+```
+- **Koffi 3.6.0**：在 `package.json` 声明版本（供 lockfile 与 Dependabot 追踪），预编译文件 vendor 在 `native-runtime/node_modules`（单测强制校验两处版本一致，升级时需同步 vendor）；Windows 打包自动剔除 Linux 版 Koffi，只发 Windows 二进制。依赖由 `package-lock.json` 锁定，请用 `npm ci`。
+- **CI 工作流**：`.github/workflows/ci.yml` 每次 push/PR 自动跑双平台单测与 Linux E2E；`release.yml` 推送 `v*` 标签（必须与版本号一致）自动测试、打包、写哈希并发 Release。另有 `SECURITY.md`、Dependabot 与 Issue 模板。
+- **原生启动器可复现构建**：`native-launcher/launcher-win-x64.exe`（126,976 字节）用 **Zig 0.17.1** 编译，预编译 SHA-256 为 `49342273633614b7891ad7eaeb3d088e852fa4340b40e11c89f81349aca01589`。同版本 Zig 连续构建已实测字节级完全一致。重建方式（在 `native-launcher/` 目录下执行，或设 `ZIG=/path/to/zig`）：
+  ```bash
+  ZIG=/path/to/zig-0.17.1/zig bash native-launcher/build.sh
+  # 等价直接命令：
+  zig cc -target x86_64-windows-gnu -municode -O2 -s -static \
+    launcher.c icon.rc -Wl,--subsystem,windows \
+    -o launcher-win-x64.exe -luser32 -lkernel32
+  ```
+
+### 许可与非官方声明
+- 本项目代码：MIT 许可（见 `LICENSE`）。蓝球素材来自 `MoonshotAI/kimi-code`（© Moonshot AI，MIT，全文见 `LICENSE-MoonshotAI.txt` 与 `THIRD_PARTY_NOTICES.md`）。Kimi 相关名称与商标归权利人所有。二次发布或转载时请保留非官方声明与许可文件。详细中文用户说明见 `使用说明-Readme.txt`（上中文、下英文）。
+
+---
+
+## English Version (Detailed Guide)
 
 ## Downloads (two layouts, same app)
 
@@ -96,17 +147,3 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node scripts/build-windo
 - Project code: **MIT License** (`LICENSE`).
 - Blue ball Rive asset (`kimi_avatar_default.riv`): from `MoonshotAI/kimi-code`, Copyright (c) Moonshot AI, MIT License (`LICENSE-MoonshotAI.txt` and `THIRD_PARTY_NOTICES.md`). Kimi names and trademarks belong to their respective owners; no official endorsement is claimed.
 - Third-party notices (Rive runtime MIT, Koffi MIT, etc.): `THIRD_PARTY_NOTICES.md`. Please keep these files and the non-official notice when redistributing.
-
----
-
-## 中文版说明
-
-个人非官方桌面宠物，与月之暗面（Moonshot AI）无官方背书、赞助或关联。蓝球动画来自 MoonshotAI 开源仓库 `kimi-code` 的 `kimi_avatar_default.riv`（MIT），蓝球未改色、未拉伸、未改结构；Electron 本体 EXE 的 PE 资源和图标未改动（只改文件名），根目录蓝球图标 EXE 是独立的原生 C 启动器。
-
-- **下载**：打开 [GitHub Releases](https://github.com/moraine-hzh/kimi-little-blue-ball/releases/latest)。海外用户或担心中文文件名乱码选 `KimiLittleBlueBall-...zip`（压缩包内全部路径都是纯英文/ASCII，内含 `README.txt` 中英说明）；喜欢中文桌面名选 `Kimi小蓝球桌宠-...zip`（根目录 `Kimi小蓝球桌宠.exe` + `使用说明-Readme.txt`）。两包功能和内部数据完全通用。
-- **运行**：先彻底退出旧版，再解压到全新空文件夹，双击根目录启动器 EXE。未签名遇到 SmartScreen 点「更多信息 → 仍要运行」，也可按上面命令自己从源码打包。
-- **中英文切换**：菜单底部 `语言 Language` 一键切换并记忆。首次无设置时按系统语言默认（中文系统中文、其余英文）。中文 528 句原版 + 独立英文 264 短句（最长 33 字符），支持自定义台词（每句 ≤48 字符、emoji 不切半）。
-- **安全与隐私明细**：Hook 只传本机 9 个白名单字段（字符串 ≤80 字符）：`notification_type, finish_reason, stop_hook_active, severity, is_steer, session_id, hook_event_name, reason, tool_name`，不传 prompt、回复正文或会话标题；Hook 脚本空输出、退出码 0、200ms 硬退出。额度读取除了读凭据 `access_token`/`expires_at`（只读检查注销态），还会在已存在时只读 `.kimi-code/device_id` 作为 `X-Msh-Device-Id` 请求头发给官方 `/usages` 接口以保持限流桶一致（绝不写该文件、绝不发非官方域名）；绝不使用 `refresh_token`。
-- **测试与社区规范**：含 lockfile（`npm ci`）、单元测试与 Linux 下 Electron GUI E2E 测试（CI 自动跑），GitHub tag 推送自动构建打包发 Release 并自动写入 SHA-256；正式包不包含测试接口文件也不挂载测试 IPC。含 `SECURITY.md`（支持私密漏洞报告）、Dependabot、Issue 模板；日志超 2MB 自动轮转，渲染异常崩溃限频自动恢复。
-
-更详细的用户说明见 `使用说明-Readme.txt`（上中文、下英文）。
